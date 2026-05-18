@@ -1,29 +1,33 @@
 /**
- * Page builder: `cms` is section slug → field key → value (strings from DB; repeaters/groups are JSON strings).
+ * Page builder: section slug → field key → value (strings from DB; repeaters/groups are JSON strings).
+ * Typically the return value of `PageService::getPage()` passed from Laravel to Inertia.
  */
-export type CmsPageData = Record<
+export type PageBuilderPageData = Record<
     string,
     Record<string, string | null | undefined>
 >;
 
 /** Public field definition (matches `PageRegistry::publicFieldMetadataBySection` shape, recursive). */
-export type CmsPublicFieldDefinition = {
+export type PageBuilderFieldDefinition = {
     type: string;
     label?: string;
     meta?: Record<string, unknown>;
     disk?: string;
     path?: string;
-    fields?: Record<string, CmsPublicFieldDefinition>;
+    fields?: Record<string, PageBuilderFieldDefinition>;
 };
 
-export type CmsSectionFieldDefinitions = Record<string, CmsPublicFieldDefinition>;
+export type PageBuilderSectionFieldDefinitions = Record<
+    string,
+    PageBuilderFieldDefinition
+>;
 
-/** Dynamic section shape consumed by FE; each page can define arbitrary field keys. */
-export type CmsSectionPayload = {
+/** Dynamic section shape consumed by the frontend; each page can define arbitrary field keys. */
+export type PageBuilderSectionPayload = {
     slug: string;
     fields: Record<string, string | null>;
     /** When passed from `PageRegistry::publicFieldMetadataBySection`, per-field layout / storage hints. */
-    definitions?: CmsSectionFieldDefinitions;
+    definitions?: PageBuilderSectionFieldDefinitions;
 };
 
 function emptyToNull(value: unknown): string | null {
@@ -39,7 +43,7 @@ function emptyToNull(value: unknown): string | null {
 /**
  * Parse a repeater/group field value stored as JSON in `page_contents` (string from Laravel).
  */
-export function parseCmsRepeaterJson(
+export function parsePageRepeaterJson(
     raw: string | null | undefined,
 ): unknown[] {
     if (raw == null || raw === '') {
@@ -56,14 +60,14 @@ export function parseCmsRepeaterJson(
 }
 
 /**
- * Repeater rows shaped as `{ text: string }` (e.g. bullet lists in CMS).
+ * Repeater rows shaped as `{ text: string }` (e.g. bullet lists in page builder content).
  */
-export function cmsRepeaterTextLines(
+export function pageRepeaterTextLines(
     raw: string | null | undefined,
 ): string[] {
     const out: string[] = [];
 
-    for (const row of parseCmsRepeaterJson(raw)) {
+    for (const row of parsePageRepeaterJson(raw)) {
         if (row !== null && typeof row === 'object' && 'text' in row) {
             const t = (row as { text?: unknown }).text;
 
@@ -77,27 +81,27 @@ export function cmsRepeaterTextLines(
 }
 
 /**
- * Repeater rows `{ text: string }` where `text` is **public HTML** (Laravel should run
- * `CmsRichContentForPublic` + `StoredRichContentPresenter` before Inertia).
+ * Repeater rows `{ text: string }` where `text` is **public HTML** (Laravel should run your
+ * rich-content presenter before Inertia, e.g. `CmsRichContentForPublic` + `StoredRichContentPresenter`).
  * Render with Tailwind `prose` and `dangerouslySetInnerHTML`.
  */
-export function cmsRepeaterRichHtmlBlocks(
+export function pageRepeaterRichHtmlBlocks(
     raw: string | null | undefined,
 ): string[] {
-    return cmsRepeaterTextLines(raw);
+    return pageRepeaterTextLines(raw);
 }
 
-export type CmsRepeaterLinkItem = {
+export type PageBuilderRepeaterLinkItem = {
     label: string;
     url: string;
 };
 
-export function cmsRepeaterLinkItems(
+export function pageRepeaterLinkItems(
     raw: string | null | undefined,
-): CmsRepeaterLinkItem[] {
-    const out: CmsRepeaterLinkItem[] = [];
+): PageBuilderRepeaterLinkItem[] {
+    const out: PageBuilderRepeaterLinkItem[] = [];
 
-    for (const row of parseCmsRepeaterJson(raw)) {
+    for (const row of parsePageRepeaterJson(raw)) {
         if (row === null || typeof row !== 'object') {
             continue;
         }
@@ -115,7 +119,7 @@ export function cmsRepeaterLinkItems(
     return out;
 }
 
-export type CmsImageMetaHints = {
+export type PageBuilderImageMetaHints = {
     aspectRatio: string;
     /** Narrower/taller frame on small screens (e.g. `4:3` under a `16:9` desktop hero). */
     aspectRatioMobile?: string;
@@ -161,9 +165,9 @@ function metaString(m: Record<string, unknown>, key: string): string | undefined
  * Normalized image hints from a public field definition's `meta` (for layout / `<img>` styling).
  * Supports snake_case keys from PHP (`aspect_ratio_mobile`, `max_height_mobile`, …).
  */
-export function cmsImageMetaFromDefinition(
-    def: CmsPublicFieldDefinition | undefined,
-): CmsImageMetaHints | undefined {
+export function pageImageMetaFromDefinition(
+    def: PageBuilderFieldDefinition | undefined,
+): PageBuilderImageMetaHints | undefined {
     if (def == null || def.type !== 'image') {
         return undefined;
     }
@@ -198,9 +202,9 @@ export function cmsImageMetaFromDefinition(
 }
 
 /**
- * Public URL for a CMS image path: `/storage/…` for uploads, `/img/…` for shipped assets, unchanged for absolute URLs.
+ * Public URL for a page-builder image path: `/storage/…` for uploads, `/img/…` for shipped assets, unchanged for absolute URLs.
  */
-export function resolveCmsPublicImageUrl(
+export function resolvePagePublicImageUrl(
     raw: string | null | undefined,
 ): string | null {
     if (raw == null || raw === '') {
@@ -226,18 +230,18 @@ export function resolveCmsPublicImageUrl(
 /**
  * Look up image meta for a top-level field key under section definitions.
  */
-export function cmsImageMeta(
-    definitions: CmsSectionFieldDefinitions | undefined,
+export function pageImageMeta(
+    definitions: PageBuilderSectionFieldDefinitions | undefined,
     fieldKey: string,
-): CmsImageMetaHints | undefined {
-    return cmsImageMetaFromDefinition(definitions?.[fieldKey]);
+): PageBuilderImageMetaHints | undefined {
+    return pageImageMetaFromDefinition(definitions?.[fieldKey]);
 }
 
 /** Resolve a sub-field config inside a `repeater` (or `group`) definition. */
-export function cmsNestedSubfield(
-    parent: CmsPublicFieldDefinition | undefined,
+export function pageNestedSubfield(
+    parent: PageBuilderFieldDefinition | undefined,
     fieldKey: string,
-): CmsPublicFieldDefinition | undefined {
+): PageBuilderFieldDefinition | undefined {
     if (
         parent == null ||
         (parent.type !== 'repeater' && parent.type !== 'group') ||
@@ -249,12 +253,12 @@ export function cmsNestedSubfield(
     return parent.fields[fieldKey];
 }
 
-export function parseCmsSection(
-    cms: CmsPageData | undefined,
+export function parsePageSection(
+    page: PageBuilderPageData | undefined,
     sectionSlug: string,
-    definitions?: CmsSectionFieldDefinitions,
-): CmsSectionPayload | undefined {
-    const sectionFields = cms?.[sectionSlug];
+    definitions?: PageBuilderSectionFieldDefinitions,
+): PageBuilderSectionPayload | undefined {
+    const sectionFields = page?.[sectionSlug];
 
     if (!sectionFields || typeof sectionFields !== 'object') {
         return undefined;
@@ -270,7 +274,7 @@ export function parseCmsSection(
         fields[k] = emptyToNull(v);
     }
 
-    const payload: CmsSectionPayload = {
+    const payload: PageBuilderSectionPayload = {
         slug: sectionSlug,
         fields,
     };

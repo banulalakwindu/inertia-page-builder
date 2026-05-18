@@ -1,6 +1,6 @@
 # @banulakwin/inertia-page-builder
 
-Types and **`parseCmsSection`** helpers for Laravel **banulakwin/laravel-page-builder** + Inertia.js dynamic section fields.
+Types and helpers for **[banulakwin/laravel-page-builder](https://github.com/banulakwin/laravel-page-builder)** + Inertia.js dynamic section fields. Pairs with **[banulakwin/filament-page-builder](https://github.com/banulakwin/filament-page-builder)** for the admin UI.
 
 ## Installation
 
@@ -19,59 +19,71 @@ yarn add @banulakwin/inertia-page-builder
 ## Peer Dependencies
 
 - `react` ^18.0.0 || ^19.0.0
-- `@inertiajs/react` ^1.0.0 || ^2.0.0
+- `@inertiajs/react` ^1.0.0 || ^2.0.0 || ^3.0.0
 
 ## Quick Start
 
 ```ts
-import { parseCmsSection, type CmsPageData } from '@banulakwin/inertia-page-builder';
+import {
+    parsePageSection,
+    type PageBuilderPageData,
+} from '@banulakwin/inertia-page-builder';
 
-// cms data from Laravel PageService::getPage()
-const cms: CmsPageData = page.cms;
+// From Laravel: PageService::getPage() (your Inertia prop may be named `page` or `cms`)
+const page: PageBuilderPageData = props.page;
 
-// Parse a section
-const header = parseCmsSection(cms, 'about-header');
+const header = parsePageSection(page, 'about-header');
 
 // With field definitions (optional third argument)
-const headerWithDefs = parseCmsSection(cms, 'about-header', cmsDefinitions?.['about-header']);
+const headerWithDefs = parsePageSection(
+    page,
+    'about-header',
+    pageDefinitions?.['about-header'],
+);
 ```
+
+Pass `pageDefinitions` from `PageRegistry::publicFieldMetadataBySection($pageKey)` on the Laravel side.
 
 ## API Reference
 
 ### Types
 
-#### `CmsPageData`
+#### `PageBuilderPageData`
 
-The raw CMS data shape returned by `PageService::getPage()`.
+Raw page data from `PageService::getPage()`.
 
 ```ts
-type CmsPageData = Record<string, Record<string, string | null | undefined>>;
+type PageBuilderPageData = Record<string, Record<string, string | null | undefined>>;
 ```
 
-#### `CmsSectionPayload`
+#### `PageBuilderSectionPayload`
 
-The parsed section shape consumed by the frontend.
+Parsed section shape for React components.
 
 ```ts
-type CmsSectionPayload = {
+type PageBuilderSectionPayload = {
     slug: string;
     fields: Record<string, string | null>;
-    definitions?: CmsSectionFieldDefinitions;
+    definitions?: PageBuilderSectionFieldDefinitions;
 };
 ```
 
-#### `CmsPublicFieldDefinition`
+#### `PageBuilderFieldDefinition`
 
-Recursive type for field definitions with `type`, `label`, `meta`, `disk`, `path`, `fields`.
+Recursive field definition: `type`, `label`, `meta`, `disk`, `path`, `fields`.
 
-#### `CmsImageMetaHints`
+#### `PageBuilderSectionFieldDefinitions`
 
-Image layout hints including `aspectRatio`, `crop`, `width`, `height`, mobile variants, `sizes`, `objectPosition`, etc.
+`Record<string, PageBuilderFieldDefinition>` for one section.
 
-#### `CmsRepeaterLinkItem`
+#### `PageBuilderImageMetaHints`
+
+Image layout hints: `aspectRatio`, `crop`, `width`, `height`, mobile variants, `sizes`, `objectPosition`, etc.
+
+#### `PageBuilderRepeaterLinkItem`
 
 ```ts
-type CmsRepeaterLinkItem = {
+type PageBuilderRepeaterLinkItem = {
     label: string;
     url: string;
 };
@@ -79,45 +91,63 @@ type CmsRepeaterLinkItem = {
 
 ### Functions
 
-#### `parseCmsSection(cms, sectionSlug, definitions?)`
+#### `parsePageSection(page, sectionSlug, definitions?)`
 
-Main entry point - parses a CMS section into `CmsSectionPayload`. Returns `undefined` if the section is missing.
+Main entry point — parses a section into `PageBuilderSectionPayload`. Returns `undefined` if the section is missing.
 
-```ts
-const section = parseCmsSection(cms, 'home-features-bar', definitions?.['home-features-bar']);
-```
+#### `parsePageRepeaterJson(raw)`
 
-#### `parseCmsRepeaterJson(raw)`
+Parses JSON from `page_contents` into `unknown[]`.
 
-Parses JSON string from `page_contents` into `unknown[]`.
-
-#### `cmsRepeaterTextLines(raw)`
+#### `pageRepeaterTextLines(raw)`
 
 Extracts `{ text: string }` rows from repeater JSON.
 
-#### `cmsRepeaterRichHtmlBlocks(raw)`
+#### `pageRepeaterRichHtmlBlocks(raw)`
 
-Extracts HTML blocks for rendering with `dangerouslySetInnerHTML`.
+Extracts HTML blocks for `dangerouslySetInnerHTML` (content should be sanitized server-side).
 
-#### `cmsRepeaterLinkItems(raw)`
+#### `pageRepeaterLinkItems(raw)`
 
 Extracts `{ label, url }` items from repeater JSON.
 
-#### `cmsImageMetaFromDefinition(def)`
+#### `pageImageMetaFromDefinition(def)`
 
-Extracts image meta hints from a field definition.
+Image meta hints from a field definition.
 
-#### `resolveCmsPublicImageUrl(raw)`
+#### `resolvePagePublicImageUrl(raw)`
 
-Normalizes CMS image paths to public URLs (`/storage/...`, `/img/...`, or absolute URLs).
+Normalizes image paths to public URLs (`/storage/...`, `/img/...`, or absolute URLs).
 
-#### `cmsImageMeta(definitions, fieldKey)`
+#### `pageImageMeta(definitions, fieldKey)`
 
-Convenience wrapper to look up image meta by field key.
+Image meta for a top-level field key.
 
-#### `cmsNestedSubfield(parent, fieldKey)`
+#### `pageNestedSubfield(parent, fieldKey)`
 
-Resolves a sub-field inside a `repeater` or `group` definition.
+Sub-field inside a `repeater` or `group` definition.
+
+## Migration from workspace `Cms*` API (v1)
+
+If you copied an older local package that used `Cms` / `cms` prefixes:
+
+| Old | New |
+|-----|-----|
+| `CmsPageData` | `PageBuilderPageData` |
+| `CmsPublicFieldDefinition` | `PageBuilderFieldDefinition` |
+| `CmsSectionFieldDefinitions` | `PageBuilderSectionFieldDefinitions` |
+| `CmsSectionPayload` | `PageBuilderSectionPayload` |
+| `CmsImageMetaHints` | `PageBuilderImageMetaHints` |
+| `CmsRepeaterLinkItem` | `PageBuilderRepeaterLinkItem` |
+| `parseCmsSection` | `parsePageSection` |
+| `parseCmsRepeaterJson` | `parsePageRepeaterJson` |
+| `cmsRepeaterTextLines` | `pageRepeaterTextLines` |
+| `cmsRepeaterRichHtmlBlocks` | `pageRepeaterRichHtmlBlocks` |
+| `cmsRepeaterLinkItems` | `pageRepeaterLinkItems` |
+| `cmsImageMetaFromDefinition` | `pageImageMetaFromDefinition` |
+| `cmsImageMeta` | `pageImageMeta` |
+| `cmsNestedSubfield` | `pageNestedSubfield` |
+| `resolveCmsPublicImageUrl` | `resolvePagePublicImageUrl` |
 
 ## Build
 
@@ -131,5 +161,7 @@ MIT
 
 ## See Also
 
-- [AGENTS.md](./AGENTS.md) - CMS payload contract and AI agent guide
-- [CHANGELOG.md](./CHANGELOG.md) - Release history
+- [AGENTS.md](./AGENTS.md) — page builder payload contract and AI agent guide
+- [CHANGELOG.md](./CHANGELOG.md) — release history
+- [banulakwin/laravel-page-builder](https://github.com/banulakwin/laravel-page-builder)
+- [banulakwin/filament-page-builder](https://github.com/banulakwin/filament-page-builder)
